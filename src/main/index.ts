@@ -8,6 +8,7 @@ import {
   ipcMain,
   Menu,
   nativeTheme,
+  net,
   shell,
 } from 'electron'
 import type {
@@ -19,6 +20,7 @@ import type {
 } from '../shared/types'
 import { Aria2Engine } from './aria2'
 import { parseTorrent } from './torrent'
+import { TrackerList } from './trackers'
 
 const APP_NAME = '哈基米种子安装器'
 const isMac = process.platform === 'darwin'
@@ -38,6 +40,7 @@ const statePath = () => path.join(app.getPath('userData'), 'hajimi.json')
 
 const engine = new Aria2Engine()
 let enginePromise: Promise<void> | null = null
+let trackerList: TrackerList | null = null
 let win: BrowserWindow | null = null
 let torrentBuffer: Buffer | null = null
 let torrent: TorrentMeta | null = null
@@ -194,16 +197,22 @@ function registerIpc() {
         await engine.call('aria2.removeDownloadResult', gid).catch(() => {})
       }
       const limit = Math.max(0, Math.floor(options.maxDownloadLimit || 0))
+      const taskOptions: Record<string, string> = {
+        dir,
+        'max-download-limit': String(limit),
+        'seed-time': '0',
+        'check-integrity': 'true',
+      }
+      // 私有种子只能用自带的 Tracker；公开种子追加自动获取的公共 Tracker
+      const trackers =
+        torrent.isPrivate || !trackerList ? [] : await trackerList.get(5000)
+      if (trackers.length > 0) taskOptions['bt-tracker'] = trackers.join(',')
+      console.log(`[hajimi] 追加公共 Tracker ${trackers.length} 个`)
       gid = await engine.call<string>(
         'aria2.addTorrent',
         torrentBuffer.toString('base64'),
         [],
-        {
-          dir,
-          'max-download-limit': String(limit),
-          'seed-time': '0',
-          'check-integrity': 'true',
-        }
+        taskOptions
       )
       targetPath = path.join(dir, torrent.name)
     } catch (err) {
@@ -221,7 +230,6 @@ function registerIpc() {
       downloadSpeed: 0,
       uploadSpeed: 0,
       connections: 0,
-      seeders: 0,
       targetPath,
       errorMessage: null,
     }
@@ -240,7 +248,6 @@ function registerIpc() {
             'downloadSpeed',
             'uploadSpeed',
             'connections',
-            'numSeeders',
             'errorMessage',
           ]
         )
@@ -249,7 +256,6 @@ function registerIpc() {
         status.downloadSpeed = Number(s.downloadSpeed) || 0
         status.uploadSpeed = Number(s.uploadSpeed) || 0
         status.connections = Number(s.connections) || 0
-        status.seeders = Number(s.numSeeders) || 0
         status.phase =
           s.status === 'complete'
             ? 'complete'
@@ -272,12 +278,13 @@ function registerIpc() {
     return status
   })
 
+  // 正在校验或连接时 aria2 可能拒绝暂停，忽略即可，下次轮询会反映真实状态
   ipcMain.handle('hajimi:pause', async () => {
-    if (gid) await engine.call('aria2.forcePause', gid)
+    if (gid) await engine.call('aria2.forcePause', gid).catch(() => {})
   })
 
   ipcMain.handle('hajimi:resume', async () => {
-    if (gid) await engine.call('aria2.unpause', gid)
+    if (gid) await engine.call('aria2.unpause', gid).catch(() => {})
   })
 
   ipcMain.handle('hajimi:openTarget', async () => {
@@ -323,6 +330,12 @@ if (!app.requestSingleInstanceLock()) {
       if (!isMac) win?.setTitleBarOverlay({ ...titleBarColors(), height: 44 })
     })
     await loadTorrent()
+    // 每次启动后台更新公共 Tracker 列表，失败时沿用上次的缓存
+    trackerList = new TrackerList(
+      path.join(app.getPath('userData'), 'trackers.json'),
+      (url, init) => net.fetch(url, init)
+    )
+    void trackerList.refresh()
     registerIpc()
     createWindow()
     // 提前启动引擎，点击“开始下载”时无需等待

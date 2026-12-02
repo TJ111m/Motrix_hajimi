@@ -81,5 +81,6 @@ export function parseTorrent(buf: Buffer): TorrentMeta {
     files,
     totalLength: files.reduce((sum, f) => sum + f.length, 0),
     multiFile: Array.isArray(rawFiles),
+    isPrivate: info.private === 1,
   }
 }

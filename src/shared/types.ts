@@ -10,6 +10,8 @@ export interface TorrentMeta {
   files: TorrentFile[]
   /** 多文件种子会在保存目录下创建同名文件夹 */
   multiFile: boolean
+  /** 私有种子（BEP 27）只能使用自带的 Tracker */
+  isPrivate: boolean
 }
 
 export interface AppInfo {
@@ -41,8 +43,8 @@ export interface DownloadStatus {
   totalLength: number
   downloadSpeed: number
   uploadSpeed: number
+  /** 已连接、正在交换数据的节点数 */
   connections: number
-  seeders: number
   /** 下载完成后文件（或文件夹）所在的完整路径 */
   targetPath: string | null
   errorMessage: string | null

@@ -382,7 +382,7 @@ function ProgressPanel({
           variant="outline"
           size="sm"
           className="rounded-full"
-          disabled={!status || phase === 'starting'}
+          disabled={!status || waiting}
           onClick={onTogglePause}
         >
           {phase === 'paused' ? <Play /> : <Pause />}
@@ -401,9 +401,7 @@ function ProgressPanel({
         <span>
           剩余时间 {formatEta(total - done, status?.downloadSpeed ?? 0)}
         </span>
-        <span>
-          连接 {status?.connections ?? 0} · 做种者 {status?.seeders ?? 0}
-        </span>
+        <span>{status?.connections ?? 0} 个节点正在传输数据</span>
       </div>
     </Card>
   )
