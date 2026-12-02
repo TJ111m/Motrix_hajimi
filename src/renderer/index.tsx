@@ -1,19 +1,19 @@
-import {
-  setRendererSurface,
-  showRendererFailure,
-  startRendererHealth,
-} from './lib/renderer-health'
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { App } from './app'
+import './styles/globals.css'
 
-async function bootstrap(): Promise<void> {
-  try {
-    await startRendererHealth()
-    const container = document.getElementById('root')
-    if (!container) throw new Error('Renderer root is missing')
-    const { startRenderer } = await import('./app-root')
-    await startRenderer(container)
-    if (__MOTRIX_TARGET__ === 'web') setRendererSurface('app')
-  } catch {
-    showRendererFailure('bootstrap')
-  }
+const dark = window.matchMedia('(prefers-color-scheme: dark)')
+const applyTheme = () =>
+  document.documentElement.classList.toggle('dark', dark.matches)
+applyTheme()
+dark.addEventListener('change', applyTheme)
+
+const root = document.getElementById('root')
+if (root) {
+  createRoot(root).render(
+    <StrictMode>
+      <App />
+    </StrictMode>
+  )
 }
-void bootstrap()

@@ -1,0 +1,38 @@
+appId: com.hajimi.torrent-installer
+productName: 哈基米种子安装器
+executableName: hajimi-installer
+artifactName: ${productName}-${version}-${os}-${arch}.${ext}
+copyright: MIT
+npmRebuild: false
+asar: true
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - package.json
+extraResources:
+  # scripts/prepare-resources.mjs 准备好的：内置种子、aria2 引擎、aria2.conf
+  - from: resources
+    to: .
+  - from: THIRD_PARTY_LICENSES
+    to: licenses
+  - from: LICENSE
+    to: licenses/LICENSE
+win:
+  icon: build/icon.ico
+  target:
+    - portable
+portable:
+  requestExecutionLevel: user
+mac:
+  icon: build/icon.icns
+  category: public.app-category.utilities
+  identity: null
+  target:
+    - dir
+linux:
+  icon: build/256x256.png
+  category: Network
+  target:
+    - AppImage

@@ -1,21 +1,22 @@
 {
   "compilerOptions": {
-    "target": "ESNext",
-    "module": "preserve",
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
     "jsx": "react-jsx",
     "strict": true,
-    "forceConsistentCasingInFileNames": true,
-    "skipLibCheck": true,
     "noEmit": true,
-    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
     "resolveJsonModule": true,
+    "isolatedModules": true,
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "baseUrl": ".",
     "paths": {
-      "@shared/*": ["./src/shared/*"],
-      "@core/*": ["./src/core/*"],
-      "@renderer/*": ["./src/renderer/*"],
-      "@main/*": ["./src/main/*"],
-      "@test-utils/*": ["./src/test-utils/*"]
+      "@renderer/*": ["src/renderer/*"],
+      "@shared/*": ["src/shared/*"]
     }
   },
-  "include": ["src", "e2e", "*.config.ts"]
+  "include": ["src"]
 }

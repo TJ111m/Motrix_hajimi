@@ -1,0 +1,61 @@
+export interface TorrentFile {
+  path: string
+  length: number
+}
+
+export interface TorrentMeta {
+  /** 种子全名（info.name，优先 UTF-8 字段） */
+  name: string
+  totalLength: number
+  files: TorrentFile[]
+  /** 多文件种子会在保存目录下创建同名文件夹 */
+  multiFile: boolean
+}
+
+export interface AppInfo {
+  appName: string
+  version: string
+  platform: NodeJS.Platform
+  torrent: TorrentMeta | null
+  torrentError: string | null
+  defaultDir: string
+}
+
+export interface StartOptions {
+  dir: string
+  /** 下载限速，字节/秒；0 表示不限速 */
+  maxDownloadLimit: number
+}
+
+export type DownloadPhase =
+  | 'idle'
+  | 'starting'
+  | 'active'
+  | 'paused'
+  | 'complete'
+  | 'error'
+
+export interface DownloadStatus {
+  phase: DownloadPhase
+  completedLength: number
+  totalLength: number
+  downloadSpeed: number
+  uploadSpeed: number
+  connections: number
+  seeders: number
+  /** 下载完成后文件（或文件夹）所在的完整路径 */
+  targetPath: string | null
+  errorMessage: string | null
+}
+
+export interface HajimiApi {
+  getInfo(): Promise<AppInfo>
+  getFreeSpace(dir: string): Promise<number | null>
+  chooseDirectory(current: string): Promise<string | null>
+  start(options: StartOptions): Promise<void>
+  getStatus(): Promise<DownloadStatus>
+  pause(): Promise<void>
+  resume(): Promise<void>
+  openTarget(): Promise<void>
+  quit(): Promise<void>
+}

@@ -1,63 +1,23 @@
-export type { ByteValue, FormattedByteParts } from '@shared/utils/format-bytes'
-export {
-  formatByteParts,
-  formatBytes,
-  formatSpeed,
-} from '@shared/utils/format-bytes'
+const UNITS = ['B', 'KB', 'MB', 'GB', 'TB']
 
-const dateTimeFormatters = new Map<string, Intl.DateTimeFormat>()
-const time24HourFormatters = new Map<string, Intl.DateTimeFormat>()
-
-/**
- * Shared `dateStyle: 'medium'` + `timeStyle: 'short'` timestamp formatting.
- * Formatter construction is expensive, so instances are cached per locale.
- */
-export function formatDateTime(ms: number, locale: string): string {
-  let formatter = dateTimeFormatters.get(locale)
-  if (!formatter) {
-    formatter = new Intl.DateTimeFormat(locale, {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    })
-    dateTimeFormatters.set(locale, formatter)
-  }
-  return formatter.format(ms)
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
+  const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), UNITS.length - 1)
+  const value = bytes / 1024 ** i
+  return `${value >= 100 || i === 0 ? value.toFixed(0) : value.toFixed(1)} ${UNITS[i]}`
 }
 
-/**
- * Locale-aware 24-hour clock with second precision.
- */
-export function formatTime24Hour(ms: number, locale: string): string {
-  let formatter = time24HourFormatters.get(locale)
-  if (!formatter) {
-    formatter = new Intl.DateTimeFormat(locale, {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hourCycle: 'h23',
-    })
-    time24HourFormatters.set(locale, formatter)
-  }
-  return formatter.format(ms)
+export function formatSpeed(bytesPerSecond: number): string {
+  return `${formatBytes(bytesPerSecond)}/s`
 }
 
-export function formatDurationHMS(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds <= 0) return '—'
-  const h = Math.floor(seconds / 3600)
-  const m = Math.floor((seconds % 3600) / 60)
-  const s = Math.floor(seconds % 60)
-  const pad = (n: number) => n.toString().padStart(2, '0')
-  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`
-}
-
-/** Round display percentages without claiming completion while bytes remain. */
-export function formatProgressPercent(
-  progress: number,
-  fractionDigits: 0 | 1 = 0
-): number {
-  if (!Number.isFinite(progress) || progress <= 0) return 0
-  const scale = 10 ** fractionDigits
-  return progress >= 1
-    ? 100
-    : Math.min(100 - 1 / scale, Math.round(progress * 100 * scale) / scale)
+export function formatEta(remaining: number, speed: number): string {
+  if (speed <= 0 || remaining <= 0) return '--'
+  const seconds = Math.ceil(remaining / speed)
+  if (seconds < 60) return `${seconds} 秒`
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `${minutes} 分 ${seconds % 60} 秒`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours} 小时 ${minutes % 60} 分`
+  return `${Math.floor(hours / 24)} 天 ${hours % 24} 小时`
 }

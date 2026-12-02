@@ -1,15 +1,7 @@
-/// <reference types="vite/client" />
+import type { HajimiApi } from '../shared/types'
 
-declare const __MOTRIX_TARGET__: 'electron' | 'web'
-declare const __MOTRIX_FNOS__: boolean
-declare const __MOTRIX_PREVIEW_MAC_MENU__: boolean
-
-declare const __MOTRIX_APP_METADATA__: {
-  readonly name: string
-  readonly version: string
-  readonly author: {
-    readonly name: string
-    readonly email: string
+declare global {
+  interface Window {
+    hajimi: HajimiApi
   }
-  readonly license: string
 }
