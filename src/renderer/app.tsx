@@ -10,6 +10,7 @@ import {
   CircleAlert,
   CircleCheck,
   Download,
+  Flame,
   FolderOpen,
   HardDrive,
   Pause,
@@ -190,6 +191,7 @@ export function App() {
                   onLimitEnabled={setLimitEnabled}
                   onLimitMb={setLimitMb}
                   onStart={start}
+                  burnAfterUse={info?.burnAfterUse ?? false}
                 />
               )}
               {!showSetup && phase !== 'complete' && phase !== 'error' && (
@@ -200,7 +202,10 @@ export function App() {
                 />
               )}
               {phase === 'complete' && status && (
-                <CompletePanel targetPath={status.targetPath ?? dir} />
+                <CompletePanel
+                  targetPath={status.targetPath ?? dir}
+                  burnAfterUse={info?.burnAfterUse ?? false}
+                />
               )}
               {phase === 'error' && (
                 <ErrorPanel
@@ -275,6 +280,7 @@ function SetupPanel(props: {
   onLimitEnabled: (value: boolean) => void
   onLimitMb: (value: string) => void
   onStart: () => void
+  burnAfterUse: boolean
 }) {
   const notEnough = props.freeSpace !== null && props.freeSpace < props.required
   return (
@@ -338,7 +344,13 @@ function SetupPanel(props: {
           />
         </div>
       </Card>
-      <div className="flex justify-end">
+      <div className="flex items-center justify-end gap-4">
+        {props.burnAfterUse && (
+          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Flame className="size-3.5 text-orange-500" />
+            一次性安装器：下载完毕后自动销毁，不能再次使用
+          </p>
+        )}
         <Button
           size="lg"
           className="rounded-full px-8"
@@ -409,7 +421,13 @@ function ProgressPanel({
   )
 }
 
-function CompletePanel({ targetPath }: { targetPath: string }) {
+function CompletePanel({
+  targetPath,
+  burnAfterUse,
+}: {
+  targetPath: string
+  burnAfterUse: boolean
+}) {
   return (
     <Card className="px-6 py-5">
       <div className="flex items-center gap-3">
@@ -422,6 +440,12 @@ function CompletePanel({ targetPath }: { targetPath: string }) {
       <p className="mt-1 rounded-lg bg-muted px-3 py-2 font-mono text-xs break-all select-text">
         {targetPath}
       </p>
+      {burnAfterUse && (
+        <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Flame className="size-3.5 shrink-0 text-orange-500" />
+          本安装器已失效，关闭后会自动删除（连同装着它的压缩包）
+        </p>
+      )}
       <div className="mt-5 flex justify-end gap-2">
         <Button
           variant="outline"

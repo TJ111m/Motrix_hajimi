@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, statfs, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, statfs, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
   app,
@@ -19,6 +19,12 @@ import type {
   TorrentMeta,
 } from '../shared/types'
 import { Aria2Engine } from './aria2'
+import {
+  findInstaller,
+  findInstallerZips,
+  type Installer,
+  shredAfterExit,
+} from './burn'
 import { parseTorrent } from './torrent'
 import { TrackerList } from './trackers'
 
@@ -37,6 +43,8 @@ const enginePath = path.join(
   process.platform === 'win32' ? 'aria2c.exe' : 'aria2c'
 )
 const statePath = () => path.join(app.getPath('userData'), 'hajimi.json')
+// 阅后即焚只对打包后的发布版生效，开发模式不会删除任何东西
+const burnAfterUse = app.isPackaged
 
 const engine = new Aria2Engine()
 let enginePromise: Promise<void> | null = null
@@ -50,8 +58,19 @@ let targetPath: string | null = null
 let startError: string | null = null
 let lastPhase: DownloadPhase = 'idle'
 let quitting = false
+/** 本安装包的编号，打包时随机生成 */
+let buildId: string | null = null
+let burning: Promise<void> | null = null
+let installer: Installer | null = null
+let installerZips: string[] = []
 
-async function loadState(): Promise<{ dir?: string }> {
+interface State {
+  dir?: string
+  /** 已经用过（下载完毕）的安装包编号 */
+  burned?: string[]
+}
+
+async function loadState(): Promise<State> {
   try {
     return JSON.parse(await readFile(statePath(), 'utf8'))
   } catch {
@@ -59,9 +78,49 @@ async function loadState(): Promise<{ dir?: string }> {
   }
 }
 
-async function saveState(state: { dir: string }) {
+async function saveState(patch: State) {
+  const state = { ...(await loadState()), ...patch }
   await mkdir(path.dirname(statePath()), { recursive: true })
   await writeFile(statePath(), JSON.stringify(state))
+}
+
+async function readBuildId(): Promise<string | null> {
+  try {
+    const info = JSON.parse(
+      await readFile(path.join(resourcesDir, 'build.json'), 'utf8')
+    )
+    return typeof info.id === 'string' ? info.id : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 阅后即焚：记下这个安装包已经用过，删掉装着它的 zip。
+ * 安装器本身正在运行，退出时再删（见 before-quit）。
+ */
+function burn(): Promise<void> {
+  if (!burnAfterUse) return Promise.resolve()
+  burning ??= (async () => {
+    if (buildId) {
+      const { burned = [] } = await loadState()
+      if (!burned.includes(buildId)) {
+        await saveState({ burned: [...burned, buildId] })
+      }
+    }
+    installer = findInstaller(resourcesDir)
+    if (!installer) return
+    installerZips = await findInstallerZips(installer, [
+      path.dirname(installer.file),
+      path.dirname(path.dirname(installer.file)),
+      app.getPath('downloads'),
+      app.getPath('desktop'),
+    ])
+    await Promise.all(
+      installerZips.map((zip) => rm(zip, { force: true }).catch(() => {}))
+    )
+  })().catch((err) => console.error('[hajimi] 阅后即焚失败', err))
+  return burning
 }
 
 function ensureEngine(): Promise<void> {
@@ -161,6 +220,7 @@ function registerIpc() {
       torrent,
       torrentError,
       defaultDir: state.dir || app.getPath('downloads'),
+      burnAfterUse,
     }
   })
 
@@ -275,6 +335,7 @@ function registerIpc() {
       }
     }
     lastPhase = status.phase
+    if (status.phase === 'complete') void burn()
     return status
   })
 
@@ -329,7 +390,15 @@ if (!app.requestSingleInstanceLock()) {
     nativeTheme.on('updated', () => {
       if (!isMac) win?.setTitleBarOverlay({ ...titleBarColors(), height: 44 })
     })
-    await loadTorrent()
+    buildId = await readBuildId()
+    const { burned = [] } = await loadState()
+    if (burnAfterUse && buildId && burned.includes(buildId)) {
+      // 这个安装包已经用过：只显示「已失效」，并再删一次（可能是它的副本）
+      torrentError = '这个安装器已经用过，不能再次使用'
+      void burn()
+    } else {
+      await loadTorrent()
+    }
     // 每次启动后台更新公共 Tracker 列表，失败时沿用上次的缓存
     trackerList = new TrackerList(
       path.join(app.getPath('userData'), 'trackers.json'),
@@ -339,19 +408,30 @@ if (!app.requestSingleInstanceLock()) {
     registerIpc()
     createWindow()
     // 提前启动引擎，点击“开始下载”时无需等待
-    ensureEngine().catch(() => {})
+    if (torrent) ensureEngine().catch(() => {})
   })
 
   app.on('window-all-closed', () => app.quit())
 
-  let engineStopped = false
+  // 退出前先停掉引擎、等阅后即焚删完压缩包，再交给独立进程在退出后删除安装器本身
+  let readyToQuit = false
+  let cleaningUp = false
   app.on('before-quit', (event) => {
     quitting = true
-    if (engineStopped || !engine.running) return
+    if (readyToQuit) return
     event.preventDefault()
-    engine.stop().finally(() => {
-      engineStopped = true
+    if (cleaningUp) return
+    cleaningUp = true
+    void (async () => {
+      await Promise.allSettled([
+        engine.running ? engine.stop() : null,
+        burning,
+      ])
+      if (burning && installer) {
+        await shredAfterExit([installer.file, ...installerZips])
+      }
+      readyToQuit = true
       app.quit()
-    })
+    })()
   })
 }

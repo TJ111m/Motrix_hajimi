@@ -3,6 +3,7 @@
 //   resources/bundle.torrent   内置种子
 //   resources/engine/aria2c    目标平台的 aria2 引擎
 //   resources/aria2.conf       aria2 基础配置
+//   resources/build.json       本安装包的随机编号（阅后即焚用它认出用过的安装包）
 //
 // 用法：
 //   node scripts/prepare-resources.mjs [--torrent <文件|torrents/下的文件名|https 链接>]
@@ -11,6 +12,7 @@
 // 未指定种子时：沿用上次选择的 resources/bundle.torrent，否则使用 torrents/ 下按名称排序的第一个种子。
 
 import { spawnSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync } from 'node:fs'
 import { chmod, copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -144,6 +146,8 @@ export async function prepare({ torrent, platform = process.platform, arch = pro
   await mkdir(RES, { recursive: true })
   await writeFile(BUNDLE, buf)
   await copyFile(path.join(ROOT, 'extra', 'aria2.conf'), path.join(RES, 'aria2.conf'))
+  // 每次打包都换一个新编号：同一个安装包（及其副本）下载完毕后不能再用，新打的包不受影响
+  await writeFile(path.join(RES, 'build.json'), JSON.stringify({ id: randomUUID() }))
   const engine = await prepareEngine(platform, arch)
 
   console.log(`[prepare] 内置种子：${name}`)

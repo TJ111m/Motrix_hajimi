@@ -21,6 +21,8 @@ export interface AppInfo {
   torrent: TorrentMeta | null
   torrentError: string | null
   defaultDir: string
+  /** 阅后即焚：下载完毕后安装器作废并自动删除（只在打包后的发布版开启） */
+  burnAfterUse: boolean
 }
 
 export interface StartOptions {
