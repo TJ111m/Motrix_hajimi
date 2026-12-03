@@ -401,7 +401,9 @@ function ProgressPanel({
         <span>
           剩余时间 {formatEta(total - done, status?.downloadSpeed ?? 0)}
         </span>
-        <span>{status?.connections ?? 0} 个节点正在传输数据</span>
+        <span>
+          {status?.connections ?? 0} 个节点正在从哈基米云宇宙存储中心中传输数据
+        </span>
       </div>
     </Card>
   )

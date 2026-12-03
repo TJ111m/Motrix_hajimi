@@ -115,12 +115,21 @@ async function prepareEngine(platform, arch) {
   return dest
 }
 
+/** 打包出来的文件名（不含扩展名）：<种子名称>安装器。去掉文件名不允许的字符，过长截断。 */
+export function artifactBaseName(name) {
+  const safe = name
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
+    .replace(/[. ]+$/, '')
+    .slice(0, 120)
+  return `${safe || '种子'}安装器`
+}
+
 function writeOutput(name) {
   if (process.env.GITHUB_OUTPUT) {
-    appendFileSync(process.env.GITHUB_OUTPUT, `torrent_name<<__EOF__
-${name}
-__EOF__
-`)
+    appendFileSync(
+      process.env.GITHUB_OUTPUT,
+      `torrent_name<<__EOF__\n${name}\n__EOF__\nartifact_name<<__EOF__\n${artifactBaseName(name)}\n__EOF__\n`
+    )
   }
 }
 
@@ -140,9 +149,7 @@ export async function prepare({ torrent, platform = process.platform, arch = pro
   console.log(`[prepare] 内置种子：${name}`)
   console.log(`[prepare]   来源：${source}`)
   console.log(`[prepare] 引擎：${path.relative(ROOT, engine)}`)
-  if (process.env.GITHUB_OUTPUT) {
-    appendFileSync(process.env.GITHUB_OUTPUT, `torrent_name<<__EOF__\n${name}\n__EOF__\n`)
-  }
+  writeOutput(name)
   return { name }
 }
 

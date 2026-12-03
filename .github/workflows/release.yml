@@ -34,6 +34,7 @@ jobs:
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
       torrent_name: ${{ steps.torrent.outputs.torrent_name }}
+      artifact_name: ${{ steps.torrent.outputs.artifact_name }}
       tag: ${{ steps.tag.outputs.tag }}
     steps:
       - uses: actions/checkout@v5
@@ -118,6 +119,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.plan.outputs.tag }}
           TORRENT_NAME: ${{ needs.plan.outputs.torrent_name }}
+          ARTIFACT_NAME: ${{ needs.plan.outputs.artifact_name }}
         run: |
           {
             echo "内置种子：**${TORRENT_NAME}**"
@@ -131,7 +133,15 @@ jobs:
           files=()
           for f in out/*; do
             base=$(basename "$f")
-            files+=("$f#哈基米种子安装器 ${base#hajimi-installer-}")
+            # GitHub 会改写附件文件名里的中文，所以文件名用英文，
+            # 在 Release 页面上显示为「<种子名称>安装器」
+            case "$base" in
+              *win-*) label="${ARTIFACT_NAME}.exe" ;;
+              *mac-*) label="${ARTIFACT_NAME}-macOS.zip" ;;
+              *linux-*) label="${ARTIFACT_NAME}.AppImage" ;;
+              *) label="$base" ;;
+            esac
+            files+=("$f#$label")
           done
           gh release create "$TAG" "${files[@]}" \
             --repo "$GITHUB_REPOSITORY" \
