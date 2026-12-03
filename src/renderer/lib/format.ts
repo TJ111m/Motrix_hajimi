@@ -11,9 +11,9 @@ export function formatSpeed(bytesPerSecond: number): string {
   return `${formatBytes(bytesPerSecond)}/s`
 }
 
-export function formatEta(remaining: number, speed: number): string {
-  if (speed <= 0 || remaining <= 0) return '--'
-  const seconds = Math.ceil(remaining / speed)
+export function formatDuration(totalSeconds: number): string {
+  if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) return '--'
+  const seconds = Math.ceil(totalSeconds)
   if (seconds < 60) return `${seconds} 秒`
   const minutes = Math.floor(seconds / 60)
   if (minutes < 60) return `${minutes} 分 ${seconds % 60} 秒`

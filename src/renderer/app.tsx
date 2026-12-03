@@ -2,7 +2,12 @@ import { CubicGlassGradient } from '@renderer/components/cubic-glass'
 import { Button } from '@renderer/components/ui/button'
 import { Progress } from '@renderer/components/ui/progress'
 import { Switch } from '@renderer/components/ui/switch'
-import { formatBytes, formatEta, formatSpeed } from '@renderer/lib/format'
+import { formatBytes, formatDuration, formatSpeed } from '@renderer/lib/format'
+import {
+  displayProgress,
+  remainingSeconds,
+  smoothSpeed,
+} from '@renderer/lib/optimistic'
 import { cn } from '@renderer/lib/utils'
 import {
   ArrowDown,
@@ -10,7 +15,6 @@ import {
   CircleAlert,
   CircleCheck,
   Download,
-  Flame,
   FolderOpen,
   HardDrive,
   Pause,
@@ -51,6 +55,8 @@ export function App() {
   const [limitEnabled, setLimitEnabled] = useState(false)
   const [limitMb, setLimitMb] = useState('5')
   const [status, setStatus] = useState<DownloadStatus | null>(null)
+  // 剩余时间用的平滑速度，每次轮询喂一次，暂停时不变
+  const [speed, setSpeed] = useState(0)
   const [started, setStarted] = useState(false)
   const [busy, setBusy] = useState(false)
 
@@ -82,6 +88,9 @@ export function App() {
       const next = await api.getStatus()
       if (!polling.current) return
       setStatus(next)
+      if (next.phase === 'active') {
+        setSpeed((prev) => smoothSpeed(prev, next.downloadSpeed))
+      }
       if (next.phase === 'complete' || next.phase === 'error') return
       timer = window.setTimeout(tick, 1000)
     }
@@ -96,6 +105,7 @@ export function App() {
     setBusy(true)
     setStarted(false)
     setStatus(null)
+    setSpeed(0)
     try {
       const mb = Number.parseFloat(limitMb)
       await api.start({
@@ -191,21 +201,18 @@ export function App() {
                   onLimitEnabled={setLimitEnabled}
                   onLimitMb={setLimitMb}
                   onStart={start}
-                  burnAfterUse={info?.burnAfterUse ?? false}
                 />
               )}
               {!showSetup && phase !== 'complete' && phase !== 'error' && (
                 <ProgressPanel
                   status={status}
                   phase={phase}
+                  speed={speed}
                   onTogglePause={togglePause}
                 />
               )}
               {phase === 'complete' && status && (
-                <CompletePanel
-                  targetPath={status.targetPath ?? dir}
-                  burnAfterUse={info?.burnAfterUse ?? false}
-                />
+                <CompletePanel targetPath={status.targetPath ?? dir} />
               )}
               {phase === 'error' && (
                 <ErrorPanel
@@ -280,7 +287,6 @@ function SetupPanel(props: {
   onLimitEnabled: (value: boolean) => void
   onLimitMb: (value: string) => void
   onStart: () => void
-  burnAfterUse: boolean
 }) {
   const notEnough = props.freeSpace !== null && props.freeSpace < props.required
   return (
@@ -344,13 +350,7 @@ function SetupPanel(props: {
           />
         </div>
       </Card>
-      <div className="flex items-center justify-end gap-4">
-        {props.burnAfterUse && (
-          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Flame className="size-3.5 text-orange-500" />
-            一次性安装器：下载完毕后自动销毁，不能再次使用
-          </p>
-        )}
+      <div className="flex justify-end">
         <Button
           size="lg"
           className="rounded-full px-8"
@@ -368,15 +368,21 @@ function SetupPanel(props: {
 function ProgressPanel({
   status,
   phase,
+  speed,
   onTogglePause,
 }: {
   status: DownloadStatus | null
   phase: DownloadPhase
+  /** 平滑后的下载速度，用来估算剩余时间 */
+  speed: number
   onTogglePause: () => void
 }) {
   const total = status?.totalLength ?? 0
   const done = status?.completedLength ?? 0
-  const percent = total > 0 ? (done / total) * 100 : 0
+  // 百分比、进度条、已下载量和剩余时间都按显示进度算，彼此一致
+  const shown = total > 0 ? displayProgress(done / total) : 0
+  // 向下取整，没下完之前不会显示 100.0%
+  const percent = Math.floor(shown * 1000) / 10
   const waiting = phase === 'starting' || (phase === 'active' && done === 0)
   return (
     <Card className="px-6 py-5">
@@ -404,14 +410,17 @@ function ProgressPanel({
       <Progress
         value={percent}
         className="mt-4 h-2.5"
-        indicatorClassName="bg-gradient-to-r from-[#5891ff] via-[#bea8fa] to-[#ffa5e4]"
+        indicatorClassName="duration-1000 ease-linear bg-gradient-to-r from-[#5891ff] via-[#bea8fa] to-[#ffa5e4]"
       />
       <div className="mt-3 flex flex-wrap justify-between gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
         <span>
-          {formatBytes(done)} / {formatBytes(total)}
+          {formatBytes(shown * total)} / {formatBytes(total)}
         </span>
         <span>
-          剩余时间 {formatEta(total - done, status?.downloadSpeed ?? 0)}
+          剩余时间{' '}
+          {formatDuration(
+            remainingSeconds(shown, total, phase === 'active' ? speed : 0)
+          )}
         </span>
         <span>
           {status?.connections ?? 0} 个节点正在从哈基米云宇宙存储中心中传输数据
@@ -421,13 +430,7 @@ function ProgressPanel({
   )
 }
 
-function CompletePanel({
-  targetPath,
-  burnAfterUse,
-}: {
-  targetPath: string
-  burnAfterUse: boolean
-}) {
+function CompletePanel({ targetPath }: { targetPath: string }) {
   return (
     <Card className="px-6 py-5">
       <div className="flex items-center gap-3">
@@ -440,12 +443,6 @@ function CompletePanel({
       <p className="mt-1 rounded-lg bg-muted px-3 py-2 font-mono text-xs break-all select-text">
         {targetPath}
       </p>
-      {burnAfterUse && (
-        <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Flame className="size-3.5 shrink-0 text-orange-500" />
-          本安装器已失效，关闭后会自动删除（连同装着它的压缩包）
-        </p>
-      )}
       <div className="mt-5 flex justify-end gap-2">
         <Button
           variant="outline"

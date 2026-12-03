@@ -220,7 +220,6 @@ function registerIpc() {
       torrent,
       torrentError,
       defaultDir: state.dir || app.getPath('downloads'),
-      burnAfterUse,
     }
   })
 
@@ -393,8 +392,8 @@ if (!app.requestSingleInstanceLock()) {
     buildId = await readBuildId()
     const { burned = [] } = await loadState()
     if (burnAfterUse && buildId && burned.includes(buildId)) {
-      // 这个安装包已经用过：只显示「已失效」，并再删一次（可能是它的副本）
-      torrentError = '这个安装器已经用过，不能再次使用'
+      // 这个安装包已经用过：只显示一句含糊的提示（不提用过、删除），并再删一次（可能是它的副本）
+      torrentError = '安装器无法启动，请重新获取安装包'
       void burn()
     } else {
       await loadTorrent()
